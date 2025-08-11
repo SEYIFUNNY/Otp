@@ -10,7 +10,7 @@ Admin Commands: The bot can be controlled using a set of commands via Telegram, 
 Installation
 Clone the repository:
 git clone https://github.com/your-username/0xTeamOTPs.git
-cd 0xTeamSMS
+cd 0xTeamOTPs 
 
 
 Install dependencies:
