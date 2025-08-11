@@ -1,4 +1,4 @@
-0xTeamSMS: Automated OTP Scraper and Forwarder
+0xTeamOTPs: Automated OTP Scraper and Forwarder
 DropSniperSMS is a Python bot designed to automatically log in to the ivasms.com platform, scrape for new incoming OTPs, and forward them to a designated Telegram group. It's a powerful tool for monitoring and receiving OTP messages for various services.
 Features
 Automatic Login: Logs into ivasms.com using provided credentials to maintain an active session.
