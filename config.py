@@ -18,7 +18,7 @@ ADMIN_ID = 123456789  # Example: 123456789
 GROUP_ID = -1234567890123  # Example: -1234567890123
 
 # The link to your Telegram channel. This will be used in the "Channel" button.
-CHANNEL_LINK = "https://t.me/BashOnChain"  # Replace with your actual channel link
+CHANNEL_LINK = "https://t.me/oxfreeid"  # Replace with your actual channel link
 
 # =========================================================
 # IVASMS.com Settings
