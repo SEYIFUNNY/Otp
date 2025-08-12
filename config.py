@@ -30,10 +30,10 @@ LOGIN_PASSWORD = "your_password"
 
 # Main URLs for the IVASMS platform
 LOGIN_URL = "https://ivasms.com/login"
-GET_SMS_URL = "https://ivasms.com/portal/sms/received/getsms""
-GET_NUMBER_URL = "https://ivasms.com/portal/sms/received/getsms/number"
-GET_OTP_URL = "https://ivasms.com/portal/sms/received/getsms/number/sms"
-DASHBOARD_URL = "https://ivasms.com/portal/dashboard" # Added for panel monitoring
+GET_SMS_URL = "https://www.ivasms.com/portal/sms/received/getsms"
+GET_NUMBER_URL = "https://www.ivasms.com/portal/sms/received/getsms/number"
+GET_OTP_URL = "https://www.ivasms.com/portal/sms/received/getsms/number/sms"
+DASHBOARD_URL = "https://www.ivasms.com/portal" # Added for panel monitoring
 
 # =========================================================
 # Worker & Other Configurations
