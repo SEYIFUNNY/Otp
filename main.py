@@ -1,13 +1,13 @@
 # main.py
 import asyncio
 import re
-import html
 from datetime import datetime, UTC
 import requests
 from bs4 import BeautifulSoup
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
+import html
 
 import config
 import db
@@ -112,12 +112,6 @@ def detect_country(number: str, extra_text: str = "") -> str:
 
 def extract_otps(text: str):
     return re.findall(r"\b(\d{4,8})\b", text or "")
-    
-def get_country_name(panel_name: str) -> str:
-    for prefix, name in config.COUNTRY_NAMES.items():
-        if panel_name.upper().startswith(prefix.upper()):
-            return name
-    return "Unknown Country"
 
 # parsing helpers
 def parse_ranges(html_text: str):
@@ -169,52 +163,115 @@ def parse_messages_with_timestamps(html_text: str):
                 msgs.append({"message": t, "fetched_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")})
     return msgs
 
-def get_service_panels():
-    # This function is a new addition to fulfill the user's request.
-    # It attempts to scrape the panel names for each service
-    # from the main dashboard or a similar page.
-    # NOTE: The actual scraping logic may need to be adjusted based on the real site structure.
-    panels = {}
+def fetch_once():
+    entries = []
     try:
-        r = session.get(config.DASHBOARD_URL, timeout=15)
-        r.raise_for_status()
-        soup = BeautifulSoup(r.text, 'html.parser')
+        r = session.post(config.GET_SMS_URL, data={"_token": config.CSRF_TOKEN, "from": datetime.now(UTC).date().isoformat(), "to": datetime.now(UTC).date().isoformat()}, timeout=20)
         
-        # A simple example, assuming panel names are listed under each service
-        for card in soup.select('.service-card'):  # Assuming a CSS class for service cards
-            service_name = card.select_one('.service-name').get_text(strip=True)
-            panel_list = card.select('.panel-name')
-            panels[service_name] = [p.get_text(strip=True) for p in panel_list]
-            
-    except requests.exceptions.RequestException as e:
-        db.save_error(f"Failed to fetch panels: {e}")
-        print(f"Failed to fetch panels: {e}")
+        if r.status_code == 419 or r.status_code == 403 or r.status_code == 401:
+            db.save_error(f"GET_SMS status {r.status_code} - session/token ya ƙare. Ana ƙoƙarin sake shiga...")
+            if login_and_fetch_token():
+                print("Sake shiga ya yi nasara. Ana sake gwadawa.")
+                r = session.post(config.GET_SMS_URL, data={"_token": config.CSRF_TOKEN, "from": datetime.now(UTC).date().isoformat(), "to": datetime.now(UTC).date().isoformat()}, timeout=20)
+            else:
+                db.save_error("Sake shiga ya kasa. Za a tsallake wannan zagayen.")
+                return entries
+
+        if r.status_code != 200:
+            db.save_error(f"GET_SMS status {r.status_code}")
+            return entries
+
+        ranges = parse_ranges(r.text)
+        if not ranges:
+            try:
+                j = r.json()
+                if isinstance(j, list):
+                    ranges = [str(x) for x in j]
+            except Exception:
+                pass
+        
+        if not ranges:
+            ranges = [""]
+
+        for rng in ranges:
+            r2 = session.post(config.GET_NUMBER_URL, data={"_token": config.CSRF_TOKEN, "start": datetime.now(UTC).date().isoformat(), "end": datetime.now(UTC).date().isoformat(), "range": rng}, timeout=20)
+            if r2.status_code != 200:
+                db.save_error(f"GET_NUMBER failed for range={rng} status={r2.status_code}")
+                continue
+            numbers = parse_numbers(r2.text)
+            if not numbers:
+                try:
+                    j2 = r2.json()
+                    if isinstance(j2, list):
+                        for item in j2:
+                            if isinstance(item, dict):
+                                num = item.get("Number") or item.get("number") or item.get("msisdn")
+                                if num:
+                                    numbers.append(str(num))
+                except Exception:
+                    pass
+
+            for number in numbers:
+                r3 = session.post(config.GET_OTP_URL, data={"_token": config.CSRF_TOKEN, "start": datetime.now(UTC).date().isoformat(), "Number": number, "Range": rng}, timeout=20)
+                if r3.status_code != 200:
+                    db.save_error(f"GET_OTP failed number={number} range={rng} status={r3.status_code}")
+                    continue
+                msgs_and_times = parse_messages_with_timestamps(r3.text)
+                if not msgs_and_times:
+                    try:
+                        j3 = r3.json()
+                        if isinstance(j3, list):
+                            for it in j3:
+                                if isinstance(it, dict):
+                                    text = it.get("sms") or it.get("message") or it.get("full")
+                                    if text:
+                                        msgs_and_times.append({"message": text, "fetched_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")})
+                    except Exception:
+                        pass
+                for item in msgs_and_times:
+                    m = item['message']
+                    fetched_at = item['fetched_at']
+                    otps = extract_otps(m)
+                    if not otps:
+                        continue
+                    for otp in otps:
+                        service = detect_service(m)
+                        country = detect_country(number, rng)
+                        entries.append({
+                            "number": number,
+                            "otp": otp,
+                            "full_msg": m,
+                            "service": service,
+                            "country": country,
+                            "range": rng,
+                            "fetched_at": fetched_at
+                        })
     except Exception as e:
-        db.save_error(f"Error parsing dashboard for panels: {e}")
-        print(f"Error parsing dashboard for panels: {e}")
+        db.save_error(f"fetch_once exception: {e}")
+    return entries
 
-    return panels
-
-# Tsarin tura saƙo na OTP
-async def forward_otp_entry(e):
+# Tsarin tura saƙo
+async def forward_entry(e):
     num_display = mask_number(e["number"])
     
     full_msg_soup = BeautifulSoup(e.get('full_msg'), 'html.parser')
     cleaned_full_msg = full_msg_soup.get_text(strip=True)
+
     escaped_full_msg = html.escape(cleaned_full_msg)
 
+    # Sabon tsarin saƙo tare da quote + code style
     text = (
         f"<b>🔔 NEW OTP DETECTED</b> 🆕\n\n"
-        f"<b>Time</b>: <code>{e.get('fetched_at')}</code>\n"
-        f"<b>Country</b>: <code>{e.get('country')}</code>\n"
-        f"<b>Service</b>: <code>{e.get('service')}</code>\n"
-        f"<b>Number</b>: <code>{num_display}</code>\n"
-        f"<b>OTP</b>: <code>{e.get('otp')}</code>\n\n"
-        f"<b>Full Message</b>:\n"
-        f"<blockquote>{escaped_full_msg}</blockquote>\n\n"
+        f"⏰ <b>Time</b>: <blockquote><code>{e.get('fetched_at')}</code></blockquote>\n"
+        f"🌍 <b>Country</b>: <blockquote><code>{e.get('country')}</code></blockquote>\n"
+        f"⚙️ <b>Service</b>: <blockquote><code>{e.get('service')}</code></blockquote>\n"
+        f"☎️ <b>Number</b>: <blockquote><code>{num_display}</code></blockquote>\n"
+        f"🔑 <b>OTP</b>: <blockquote><code>{e.get('otp')}</code></blockquote>\n\n"
+        f"📩 <b>Full Message</b>:\n<blockquote><code>{escaped_full_msg}</code></blockquote>\n\n"
         "Powered by 0xTeam"
     )
     
+    # Sabbin maɓallai kamar yadda ka nema
     kb = types.InlineKeyboardMarkup(inline_keyboard=[
         [types.InlineKeyboardButton(text="Channel", url=config.CHANNEL_LINK),
          types.InlineKeyboardButton(text="Developer", url="https://t.me/BashOnChain")]
@@ -222,32 +279,12 @@ async def forward_otp_entry(e):
     
     try:
         await bot.send_message(config.GROUP_ID, text, reply_markup=kb)
-        db.mark_otp_as_forwarded(e["number"], e["otp"]) # Mark as forwarded in the database
     except Exception as exc:
         db.save_error(f"Gabaɗayan saƙo ya kasa zuwa group: {exc}")
         try:
             await bot.send_message(config.ADMIN_ID, f"Gabaɗayan saƙo ya kasa: {exc}")
         except Exception:
             pass
-
-# Tsarin tura saƙo na Panel
-async def forward_panel_notification(service: str, panel_name: str):
-    country = get_country_name(panel_name)
-    vpn_suggestion = config.VPN_SUGGESTIONS.get(country, "Ba a samu shawara ba.")
-
-    text = (
-        f"<b>🔔 Sabon Panel ya bayyana</b> 🆕\n\n"
-        f"<b>Service</b>: <code>{service}</code>\n"
-        f"<b>Panel</b>: <code>{panel_name}</code>\n"
-        f"<b>Kasa</b>: <code>{country}</code>\n\n"
-        f"<b>Shawarar VPN</b>:\n<code>{vpn_suggestion}</code>"
-    )
-    
-    try:
-        await bot.send_message(config.ADMIN_ID, text)
-        db.save_panel(service, panel_name)
-    except Exception as exc:
-        db.save_error(f"Tura sanarwar panel ya kasa: {exc}")
 
 # worker
 async def worker():
@@ -256,20 +293,11 @@ async def worker():
     global _worker_running
     _worker_running = True
     while _worker_running:
-        # Check for new panels first
-        panels = get_service_panels()
-        for service, panel_list in panels.items():
-            for panel_name in panel_list:
-                if not db.panel_exists(service, panel_name):
-                    await forward_panel_notification(service, panel_name)
-
-        # Now check for OTPs
         entries = fetch_once()
         for e in entries:
             if not db.otp_exists(e["number"], e["otp"]):
                 db.save_otp(e["number"], e["otp"], e["full_msg"], e["service"], e["country"])
-                await forward_otp_entry(e)
-        
+                await forward_entry(e)
         await asyncio.sleep(config.FETCH_INTERVAL)
     db.set_status("offline")
     await bot.send_message(config.ADMIN_ID, "🛑 Worker ya daina aiki.")
@@ -304,7 +332,7 @@ async def cb(q: types.CallbackQuery):
         await q.answer("⛔ Ba ka da izini", show_alert=True)
         return
     if q.data == "start_worker":
-        global _worker_task, _worker_running
+        global _worker_task
         if _worker_task is None or _worker_task.done():
             _worker_task = asyncio.create_task(worker())
             await q.message.answer("✅ Worker ya fara aiki.")
@@ -317,8 +345,7 @@ async def cb(q: types.CallbackQuery):
         await q.answer()
     elif q.data == "clear_db":
         db.clear_otps()
-        db.clear_panels()
-        await q.message.answer("🗑 OTP da Panel DB an share su.")
+        await q.message.answer("🗑 OTP DB an share shi.")
         await q.answer()
     elif q.data == "show_errors":
         rows = db.get_errors(10)
@@ -342,7 +369,7 @@ async def cmd_on(m: types.Message):
         return
     global _worker_task
     if _worker_task is None or _worker_task.done():
-        _worker_task = asyncio.task(worker())
+        _worker_task = asyncio.create_task(worker())
         await m.answer("✅ Worker ya fara aiki.")
     else:
         await m.answer("ℹ️ Worker yana aiki tuni.")
@@ -360,16 +387,14 @@ async def cmd_status(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
         await m.answer("⛔ Ba ka da izini.")
         return
-    status = "Online" if _worker_running else "Offline"
-    await m.answer(f"📡 Status: <b>{status}</b>\n📥 OTPs da aka ajiye: <b>{db.count_otps()}</b>")
+    await m.answer(f"📡 Status: <b>{db.get_status()}</b>\n📥 OTPs da aka ajiye: <b>{db.count_otps()}</b>")
 
 @dp.message(F.text == "/check")
 async def cmd_check(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
         await m.answer("⛔ Ba ka da izini.")
         return
-    status = "Online" if _worker_running else "Offline"
-    await m.answer(f"📡 Status: <b>{status}</b>")
+    await m.answer(f"OTPs da aka ajiye: <b>{db.count_otps()}</b>")
 
 @dp.message(F.text == "/clear")
 async def cmd_clear(m: types.Message):
@@ -377,8 +402,7 @@ async def cmd_clear(m: types.Message):
         await m.answer("⛔ Ba ka da izini.")
         return
     db.clear_otps()
-    db.clear_panels()
-    await m.answer("🗑 OTP da Panel DB an share su.")
+    await m.answer("🗑 OTP DB an share shi.")
 
 @dp.message(F.text == "/errors")
 async def cmd_errors(m: types.Message):
@@ -412,4 +436,4 @@ if __name__ == "__main__":
         dp.run_polling(bot)
     except KeyboardInterrupt:
         print("Fita...")
-
+            
