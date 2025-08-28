@@ -2,18 +2,18 @@
 # --- Edit these values before running ---
 
 # Telegram Bot settings
-BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
-ADMIN_ID = 6281246656
-GROUP_ID = -1001536498112
-CHANNEL_LINK = "https://t.me/oxfreeid"
-CHANNEL_NAME = "📡 Number Channel"
+BOT_TOKEN = "8471297786:AAHIZKZULZm6smHYlYKqBsU0KpFbVv56aDo"
+ADMIN_ID = Your id here
+GROUP_ID = -Your id here
+CHANNEL_LINK = "Your link here"
+
 
 # ==========================================================
 # IVASMS Login Credentials
 # ==========================================================
 LOGIN_URL = "https://www.ivasms.com/login"
-LOGIN_EMAIL = "PASTE_YOUR_EMAIL_HERE"
-LOGIN_PASSWORD = "PASTE_YOUR_PASSWORD_HERE"
+LOGIN_EMAIL = "Your mail here"
+LOGIN_PASSWORD = "Your pass here"
 
 # IVASMS endpoints
 BASE = "https://www.ivasms.com"
@@ -41,7 +41,6 @@ FETCH_INTERVAL = 6
 
 # DB file
 DB_FILE = "otps_and_errors.db"
-
 # ==========================================================
 # Country and Service Mappings
 # ==========================================================
@@ -74,16 +73,21 @@ COUNTRY_FLAGS = {
     "963": "🇸🇾 Syria"
 }
 
+# An ƙara wasu kalmomi don gane sabis da kyau
 SERVICES = {
     "whatsapp": "WhatsApp",
     "facebook": "Facebook",
+    "meta": "Facebook",
+    "fb": "Facebook",
     "telegram": "Telegram",
     "google": "Google",
     "instagram": "Instagram",
     "signal": "Signal",
     "snapchat": "Snapchat",
     "tiktok": "Tiktok",
-    "twitter": "Twitter"
+    "twitter": "Twitter",
+    "premierbet": "Premier Bet",
+    "premier bet": "Premier Bet"
 }
 
 # Masking rule: keep first N chars then **** then last M chars
