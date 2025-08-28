@@ -1,4 +1,3 @@
-# main.py
 import asyncio
 import re
 from datetime import datetime, UTC
@@ -93,9 +92,10 @@ def mask_number(num: str) -> str:
 
 def detect_service(text: str) -> str:
     t = (text or "").lower()
-    for k, v in config.SERVICES.items():
+    # Muna amfani da `sorted` tare da `len` don tabbatar da an fara gwada kalmomi masu tsawo
+    for k in sorted(config.SERVICES.keys(), key=len, reverse=True):
         if k in t:
-            return v
+            return config.SERVICES[k]
     return "Service"
 
 def detect_country(number: str, extra_text: str = "") -> str:
@@ -111,7 +111,41 @@ def detect_country(number: str, extra_text: str = "") -> str:
     return "🌍 Unknown"
 
 def extract_otps(text: str):
-    return re.findall(r"\b(\d{4,8})\b", text or "")
+    """
+    This function extracts OTPs from a given text.
+    It has been updated to handle various OTP formats, including those
+    like WhatsApp business codes.
+    """
+    regexes = [
+        # Wannan regex din yana gane OTPs na WhatsApp da ke da rubutu ko lambobi 6.
+        re.compile(r"wa(?:ts|tt)?app.*?code.*?:?\s*(\d{3,6}|[a-zA-Z0-9]{6,})", re.IGNORECASE),
+        
+        # Wannan yana gane lambobin da aka raba da alamar - ko --.
+        re.compile(r"(\d{3}[-–]\d{3})"), 
+        
+        # Wannan yana gane OTPs 6 da ba a raba su ba.
+        re.compile(r"\b(\d{6})\b"), 
+        
+        # Wannan yana gane lambobin da aka raba su da 'code' ko 'is'
+        re.compile(r"(?:code|is)\s*(\d{3}[-–]?\d{3}|\d{6})", re.IGNORECASE), 
+        
+        # Wannan shine fallback, zai gane duk wata lambar tsakanin 4-8.
+        re.compile(r"\b(\d{4,8})\b"),  
+    ]
+    
+    found_otps = []
+    
+    # Iterate through each regex pattern to find matches
+    for r in regexes:
+        matches = r.findall(text)
+        if matches:
+            found_otps.extend(matches)
+    
+    # Remove duplicates and return the found OTPs
+    unique_otps = list(dict.fromkeys(found_otps))
+    
+    return unique_otps
+
 
 # parsing helpers
 def parse_ranges(html_text: str):
@@ -154,10 +188,9 @@ def parse_messages_with_timestamps(html_text: str):
                     fetched_at = timestamp_str
                 except ValueError:
                     fetched_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
-
                 msgs.append({"message": full_msg, "fetched_at": fetched_at})
     if not msgs:
-        for m in re.finditer(r"([A-Za-z0-9\W]{10,500})", html_text):
+        for m in re.finditer(r"([A-Za-z0-9\W\s]{10,})", html_text):
             t = m.group(1).strip()
             if re.search(r"\d{4,8}", t):
                 msgs.append({"message": t, "fetched_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")})
@@ -254,8 +287,22 @@ def fetch_once():
 async def forward_entry(e):
     num_display = mask_number(e["number"])
     
+    # Amfani da BeautifulSoup don cire rubutun da ke cikin tag
+    # Za a nemo tag din <p> sannan a cire rubutun da ke cikinsa
     full_msg_soup = BeautifulSoup(e.get('full_msg'), 'html.parser')
-    cleaned_full_msg = full_msg_soup.get_text(strip=True)
+    
+    # Muna gwada nemo tag din <p> inda ainihin saƙon yake
+    message_content_tag = full_msg_soup.find('p', {'class': 'mb-0'})
+    if message_content_tag:
+        # Idan an samo tag din, to a cire rubutun kawai
+        cleaned_full_msg = message_content_tag.get_text(strip=True)
+    else:
+        # Idan ba a samu ba, za a gwada nemo kowane rubutu
+        cleaned_full_msg = full_msg_soup.get_text(strip=True)
+    
+    # Idan rubutun ya gaza, to a dawo da ainihin HTML din
+    if not cleaned_full_msg:
+        cleaned_full_msg = e.get('full_msg')
 
     escaped_full_msg = html.escape(cleaned_full_msg)
 
@@ -436,4 +483,4 @@ if __name__ == "__main__":
         dp.run_polling(bot)
     except KeyboardInterrupt:
         print("Fita...")
-            
+        
