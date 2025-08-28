@@ -1,57 +1,168 @@
-0xTeamOTPs: Automated OTP Scraper and Forwarder
-0xTeamOTPs is a Python bot designed to automatically log in to the ivasms.com platform, scrape for new incoming OTPs, and forward them to a designated Telegram group. It's a powerful tool for monitoring and receiving OTP messages for various services.
-Features
-Automatic Login: Logs into ivasms.com using provided credentials to maintain an active session.
-OTP Scraping: Continuously monitors the platform for new SMS messages and extracts OTPs.
-Telegram Integration: Forwards detected OTPs to a Telegram group in a clear, formatted message.
-Rich Message Formatting: Each forwarded message includes key details like the time the OTP was received, country, service (e.g., WhatsApp, Snapchat), and the full message content.
-Error Handling: Automatically attempts to re-login if the session expires and logs any errors encountered.
-Admin Commands: The bot can be controlled using a set of commands via Telegram, allowing you to start/stop the worker, check status, clear the database, or view logs.
-Installation
-Clone the repository:
-git clone https://github.com/your-username/0xTeamOTPs.git
-cd 0xTeamOTPs 
+# OTP Receiver Bot 📲
 
+Wannan project ɗin Python bot ne da ke **karɓar OTP daga Ivasms**, yana tacewa, sannan yana **tura su zuwa Telegram Group ko Channel** ta hanyar `aiogram`.  
+An tsara shi don sauƙaƙe tsarin **monitoring OTPs** da kuma samun cikakken bayani game da saƙon da ya shigo.
+
+---
+
+## ✨ Features
+- 🔑 **Login da CSRF Token Handling** – Bot yana shiga ta atomatik kuma yana sabunta session idan token ya ƙare.
+- 📡 **Fetcher System** – Yana ɗaukar sabbin OTPs daga API/website ta hanyar scraping ko JSON.
+- 📨 **Message Parsing** – Yana fitar da:
+  - OTP code  
+  - Asalin number  
+  - Ƙasar number (tare da flag)  
+  - Aikin/Service ɗin da saƙon ya fito  
+- 🔎 **OTP Extraction** – Yana gane OTPs daga nau’o’in format daban-daban (WhatsApp, Google, lambobi masu rabuwa da dash, da sauransu).
+- 📊 **Database Support** – Duk OTPs da kuskure suna ajiye a DB (via `db.py`).
+- 🤖 **Telegram Bot Control** – Admin zai iya sarrafa bot ta `/start` commands:
+  - Fara/tsayar da Worker  
+  - Duba Status  
+  - Share DB  
+  - Duba kuskure  
+  - Sake shiga (re-login)  
+- 🔔 **Forwarding** – Duk sabon OTP yana zuwa group/channel da cikakken bayani.
+
+---
+
+## 🛠 Requirements
+- Python **3.10+**
+- `aiogram` (Telegram Bot API framework)
+- `requests`
+- `beautifulsoup4`
 
 Install dependencies:
+```bash
 pip install -r requirements.txt
 
+Example requirements.txt:
 
-Configure the bot:
-Rename config.py.example to config.py.
-Edit config.py with your Telegram bot token, ivasms.com login details, and other settings.
-<!-- end list --># config.py
-
-# Telegram Bot settings
-BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE"
-ADMIN_ID = 123456789  # Your Telegram User ID
-GROUP_ID = -1234567890 # Your Telegram Group ID
-CHANNEL_LINK = "https://t.me/yourchannel"
-
-# IVASMS Login Credentials
-LOGIN_EMAIL = "PASTE_YOUR_EMAIL_HERE"
-LOGIN_PASSWORD = "PASTE_YOUR_PASSWORD_HERE"
-
-# ... other configurations
-
-
-Run the bot:
-python3 main.py
-
-
-Usage
-Once the bot is running, you can interact with it on Telegram using the following commands:
-/start: Shows the bot's status and control buttons.
-/on: Starts the OTP scraping worker.
-/off: Stops the OTP scraping worker.
-/status: Checks the current status of the worker and the number of stored OTPs.
-/clear: Deletes all stored OTPs from the database.
-/errors: Displays the most recent error logs.
-Requirements
-Python 3.8+
-aiogram
+aiogram==3.*
 requests
 beautifulsoup4
-asyncio
-License
-This project is licensed under the MIT License.
+
+
+---
+
+⚙️ Configuration
+
+A cikin config.py akwai abubuwan da ake buƙata:
+
+BOT_TOKEN = "your_telegram_bot_token"
+ADMIN_ID = 123456789
+GROUP_ID = -1001234567890   # ID na group ko channel
+CHANNEL_LINK = "https://t.me/yourchannel"
+
+LOGIN_URL = "https://example.com/login"
+LOGIN_EMAIL = "your@email.com"
+LOGIN_PASSWORD = "yourpassword"
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 ..."
+}
+
+# CSRF token za a sabunta shi ta atomatik
+CSRF_TOKEN = ""
+
+# API endpoints
+GET_SMS_URL = "https://example.com/api/get-sms"
+GET_NUMBER_URL = "https://example.com/api/get-numbers"
+GET_OTP_URL = "https://example.com/api/get-otp"
+
+# Interval (seconds) tsakanin fetch
+FETCH_INTERVAL = 20
+
+# Services dictionary don gane wane app/website
+SERVICES = {
+    "google": "Google",
+    "whatsapp": "WhatsApp",
+    "facebook": "Facebook",
+}
+
+# Country flags
+COUNTRY_FLAGS = {
+    "234": "🇳🇬 Nigeria",
+    "1": "🇺🇸 USA",
+    "44": "🇬🇧 UK",
+}
+
+
+---
+
+▶️ Yadda ake run
+
+python main.py
+
+Idan komai ya daidaita:
+
+Bot zai yi login (ya karɓi sabon token)
+
+Worker zai fara karɓo OTPs
+
+Sabbin OTPs za su tafi group/channel ɗinka
+
+
+
+---
+
+📌 Telegram Commands (Admin Only)
+
+/start – Nuna menu na sarrafa bot
+
+/on – Fara worker
+
+/off – Tsayar da worker
+
+/status – Duba halin bot da adadin OTPs
+
+/check – Duba OTP count kawai
+
+/clear – Share duk OTPs daga DB
+
+/errors – Nuna kuskuren da suka faru
+
+"Sake shiga" – Zaɓi daga inline button idan session ya ƙare
+
+
+
+---
+
+🏗 Tsarin Files
+
+project/
+├── main.py         # Babban bot logic
+├── config.py       # Settings/Configuration
+├── db.py           # Database (SQLite/Postgres, depending on setup)
+├── requirements.txt
+└── README.md
+
+
+---
+
+🧩 Misalin Output a Telegram
+
+🔔 NEW OTP DETECTED 🆕
+
+⏰ Time: 2025-08-28 12:34:56
+🌍 Country: 🇳🇬 Nigeria
+⚙️ Service: WhatsApp
+☎️ Number: +234****1234
+🔑 OTP: 572291
+
+📩 Full Message:
+<#> Your WhatsApp code: 572291
+
+Powered by 0xTeam
+
+
+---
+
+⚠️ Disclaimer
+
+Wannan project ɗin an rubuta shi don ilimi da test ɗin software kawai.
+Ba a yarda a yi amfani da shi don yin amfani mara kyau, karya dokokin sirri ko amfani da bayanan wasu ba tare da izini ba.
+
+
+---
+
+👨‍💻 Developer: Bashir 0xTeam Owner
