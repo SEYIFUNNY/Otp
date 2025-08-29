@@ -165,4 +165,4 @@ Ba a yarda a yi amfani da shi don yin amfani mara kyau, karya dokokin sirri ko a
 
 ---
 
-👨‍💻 Developer: Bashir 0xTeam Owner
+👨‍💻 Developer: Bashir Aꪝ 0x┋TEAM ✇ Owner
