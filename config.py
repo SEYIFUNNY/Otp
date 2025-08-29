@@ -2,7 +2,7 @@
 # --- Edit these values before running ---
 
 # Telegram Bot settings
-BOT_TOKEN = "8471297786:AAHIZKZULZm6smHYlYKqBsU0KpFbVv56aDo"
+BOT_TOKEN = "Your bot token"
 ADMIN_ID = Your id here
 GROUP_ID = -Your id here
 CHANNEL_LINK = "Your link here"
