@@ -2,9 +2,9 @@
 # --- Edit these values before running ---
 
 # Telegram Bot settings
-BOT_TOKEN = "8359727140:AAGFyyXin34jrSCw9bq3qiGAdRAXiAiV2f0"
-ADMIN_ID = 7958281142
-GROUP_ID = -1002125616758
+BOT_TOKEN = "Your bot token here"
+ADMIN_ID = Your admin id here
+GROUP_ID = -Your Group id here
 CHANNEL_LINK = "Your link here"
 
 
@@ -12,8 +12,8 @@ CHANNEL_LINK = "Your link here"
 # IVASMS Login Credentials
 # ==========================================================
 LOGIN_URL = "https://www.ivasms.com/login"
-LOGIN_EMAIL = "bashirweb3jobs@gmail.com"
-LOGIN_PASSWORD = "Bashir@111#"
+LOGIN_EMAIL = "Your email here"
+LOGIN_PASSWORD = "Your pass here#"
 
 # IVASMS endpoints
 BASE = "https://www.ivasms.com"
