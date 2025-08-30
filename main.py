@@ -26,10 +26,10 @@ _worker_task = None
 _worker_running = False
 
 # =========================================================
-# Logic don shiga da karɓar token
+# Login and token retrieval logic
 # =========================================================
 def login_and_fetch_token():
-    print("Ana ƙoƙarin shiga da karɓar sabon zaman/token...")
+    print("Attempting to login and fetch new session/token...")
     try:
         r = session.get(config.LOGIN_URL, timeout=15)
         r.raise_for_status()
@@ -38,8 +38,8 @@ def login_and_fetch_token():
         token_input = soup.find('input', {'name': '_token'})
         
         if not token_input or not token_input.get('value'):
-            db.save_error("Shiga ya kasa: Ba a iya samun asalin CSRF token ba.")
-            print("Shiga ya kasa: Ba a iya samun asalin CSRF token ba.")
+            db.save_error("Login failed: Could not find initial CSRF token.")
+            print("Login failed: Could not find initial CSRF token.")
             return False
 
         initial_csrf_token = token_input.get('value')
@@ -57,7 +57,7 @@ def login_and_fetch_token():
         r_login = session.post(config.LOGIN_URL, data=login_data, timeout=15, allow_redirects=False)
 
         if r_login.status_code == 302 and 'location' in r_login.headers and 'portal' in r_login.headers['location']:
-            print("Shiga ya yi nasara! Yanzu za a karɓi sabon token daga shafin portal.")
+            print("Login successful! Now fetching new token from portal page.")
             
             r_portal = session.get(r_login.headers['location'], timeout=15)
             r_portal.raise_for_status()
@@ -66,24 +66,24 @@ def login_and_fetch_token():
             new_token_input = soup_portal.find('input', {'name': '_token'})
             
             if not new_token_input or not new_token_input.get('value'):
-                db.save_error("Shiga ya yi nasara amma ba a iya samun sabon CSRF token ba.")
-                print("Shiga ya yi nasara amma ba a iya samun sabon CSRF token ba.")
+                db.save_error("Login succeeded but could not get new CSRF token.")
+                print("Login succeeded but could not get new CSRF token.")
                 return False
 
             config.CSRF_TOKEN = new_token_input.get('value')
-            print("An sabunta cookie na zaman da CSRF token cikin nasara.")
+            print("Successfully updated session cookie and CSRF token.")
             return True
         else:
-            db.save_error(f"Buƙatar shiga ta POST ta kasa. Status code: {r_login.status_code}. Response: {r_login.text}")
-            print(f"Buƙatar shiga ta POST ta kasa. Status code: {r_login.status_code}")
+            db.save_error(f"POST login request failed. Status code: {r_login.status_code}. Response: {r_login.text}")
+            print(f"POST login request failed. Status code: {r_login.status_code}")
             return False
 
     except requests.exceptions.RequestException as e:
-        db.save_error(f"Tsarin shiga ya kasa da wani kuskure: {e}")
-        print(f"Tsarin shiga ya kasa da wani kuskure: {e}")
+        db.save_error(f"Login process failed with error: {e}")
+        print(f"Login process failed with error: {e}")
         return False
 
-# masu taimakawa
+# helpers
 def mask_number(num: str) -> str:
     s = num.strip()
     if len(s) <= (config.MASK_PREFIX_LEN + config.MASK_SUFFIX_LEN):
@@ -92,7 +92,7 @@ def mask_number(num: str) -> str:
 
 def detect_service(text: str) -> str:
     t = (text or "").lower()
-    # Muna amfani da `sorted` tare da `len` don tabbatar da an fara gwada kalmomi masu tsawo
+    # Use `sorted` with `len` to ensure longer words are tried first
     for k in sorted(config.SERVICES.keys(), key=len, reverse=True):
         if k in t:
             return config.SERVICES[k]
@@ -117,19 +117,19 @@ def extract_otps(text: str):
     like WhatsApp business codes.
     """
     regexes = [
-        # Wannan regex din yana gane OTPs na WhatsApp da ke da rubutu ko lambobi 6.
+        # This regex detects WhatsApp OTPs that have text or 6 digits.
         re.compile(r"wa(?:ts|tt)?app.*?code.*?:?\s*(\d{3,6}|[a-zA-Z0-9]{6,})", re.IGNORECASE),
         
-        # Wannan yana gane lambobin da aka raba da alamar - ko --.
+        # This detects numbers separated by - or --.
         re.compile(r"(\d{3}[-–]\d{3})"), 
         
-        # Wannan yana gane OTPs 6 da ba a raba su ba.
+        # This detects 6-digit OTPs that are not separated.
         re.compile(r"\b(\d{6})\b"), 
         
-        # Wannan yana gane lambobin da aka raba su da 'code' ko 'is'
+        # This detects numbers preceded by 'code' or 'is'
         re.compile(r"(?:code|is)\s*(\d{3}[-–]?\d{3}|\d{6})", re.IGNORECASE), 
         
-        # Wannan shine fallback, zai gane duk wata lambar tsakanin 4-8.
+        # This is the fallback, it will detect any number between 4-8 digits.
         re.compile(r"\b(\d{4,8})\b"),  
     ]
     
@@ -202,12 +202,12 @@ def fetch_once():
         r = session.post(config.GET_SMS_URL, data={"_token": config.CSRF_TOKEN, "from": datetime.now(UTC).date().isoformat(), "to": datetime.now(UTC).date().isoformat()}, timeout=20)
         
         if r.status_code == 419 or r.status_code == 403 or r.status_code == 401:
-            db.save_error(f"GET_SMS status {r.status_code} - session/token ya ƙare. Ana ƙoƙarin sake shiga...")
+            db.save_error(f"GET_SMS status {r.status_code} - session/token expired. Attempting to relogin...")
             if login_and_fetch_token():
-                print("Sake shiga ya yi nasara. Ana sake gwadawa.")
+                print("Relogin successful. Retrying.")
                 r = session.post(config.GET_SMS_URL, data={"_token": config.CSRF_TOKEN, "from": datetime.now(UTC).date().isoformat(), "to": datetime.now(UTC).date().isoformat()}, timeout=20)
             else:
-                db.save_error("Sake shiga ya kasa. Za a tsallake wannan zagayen.")
+                db.save_error("Relogin failed. Skipping this cycle.")
                 return entries
 
         if r.status_code != 200:
@@ -283,30 +283,30 @@ def fetch_once():
         db.save_error(f"fetch_once exception: {e}")
     return entries
 
-# Tsarin tura saƙo
+# Message forwarding function
 async def forward_entry(e):
     num_display = mask_number(e["number"])
     
-    # Amfani da BeautifulSoup don cire rubutun da ke cikin tag
-    # Za a nemo tag din <p> sannan a cire rubutun da ke cikinsa
+    # Use BeautifulSoup to extract text within tag
+    # Find the <p> tag and extract the text inside it
     full_msg_soup = BeautifulSoup(e.get('full_msg'), 'html.parser')
     
-    # Muna gwada nemo tag din <p> inda ainihin saƙon yake
+    # Try to find the <p> tag where the actual message is
     message_content_tag = full_msg_soup.find('p', {'class': 'mb-0'})
     if message_content_tag:
-        # Idan an samo tag din, to a cire rubutun kawai
+        # If tag is found, extract just the text
         cleaned_full_msg = message_content_tag.get_text(strip=True)
     else:
-        # Idan ba a samu ba, za a gwada nemo kowane rubutu
+        # If not found, try to find any text
         cleaned_full_msg = full_msg_soup.get_text(strip=True)
     
-    # Idan rubutun ya gaza, to a dawo da ainihin HTML din
+    # If text extraction fails, return the original HTML
     if not cleaned_full_msg:
         cleaned_full_msg = e.get('full_msg')
 
     escaped_full_msg = html.escape(cleaned_full_msg)
 
-    # Sabon tsarin saƙo tare da quote + code style
+    # New message format with quote + code style
     text = (
         f"<b>🔔 NEW OTP DETECTED</b> 🆕\n\n"
         f"⏰ <b>Time</b>: <blockquote><code>{e.get('fetched_at')}</code></blockquote>\n"
@@ -315,10 +315,10 @@ async def forward_entry(e):
         f"☎️ <b>Number</b>: <blockquote><code>{num_display}</code></blockquote>\n"
         f"🔑 <b>OTP</b>: <blockquote><code>{e.get('otp')}</code></blockquote>\n\n"
         f"📩 <b>Full Message</b>:\n<blockquote><code>{escaped_full_msg}</code></blockquote>\n\n"
-        "Powered by 0xTeam"
+        "Powered by Aꪝ 0x┋TEAM ✇"
     )
     
-    # Sabbin maɓallai kamar yadda ka nema
+    # New buttons as requested
     kb = types.InlineKeyboardMarkup(inline_keyboard=[
         [types.InlineKeyboardButton(text="Channel", url=config.CHANNEL_LINK),
          types.InlineKeyboardButton(text="Developer", url="https://t.me/BashOnChain")]
@@ -327,16 +327,16 @@ async def forward_entry(e):
     try:
         await bot.send_message(config.GROUP_ID, text, reply_markup=kb)
     except Exception as exc:
-        db.save_error(f"Gabaɗayan saƙo ya kasa zuwa group: {exc}")
+        db.save_error(f"Failed to forward message to group: {exc}")
         try:
-            await bot.send_message(config.ADMIN_ID, f"Gabaɗayan saƙo ya kasa: {exc}")
+            await bot.send_message(config.ADMIN_ID, f"Failed to forward message: {exc}")
         except Exception:
             pass
 
 # worker
 async def worker():
     db.set_status("online")
-    await bot.send_message(config.ADMIN_ID, "✅ Worker ya fara aiki.")
+    await bot.send_message(config.ADMIN_ID, "✅ Worker started.")
     global _worker_running
     _worker_running = True
     while _worker_running:
@@ -347,7 +347,7 @@ async def worker():
                 await forward_entry(e)
         await asyncio.sleep(config.FETCH_INTERVAL)
     db.set_status("offline")
-    await bot.send_message(config.ADMIN_ID, "🛑 Worker ya daina aiki.")
+    await bot.send_message(config.ADMIN_ID, "🛑 Worker stopped.")
 
 def stop_worker_task():
     global _worker_running, _worker_task
@@ -361,115 +361,115 @@ def stop_worker_task():
 @dp.message(F.text == "/start")
 async def cmd_start(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
     st = db.get_status()
     kb = types.InlineKeyboardMarkup(inline_keyboard=[
-        [types.InlineKeyboardButton(text="▶️ Fara", callback_data="start_worker"),
-         types.InlineKeyboardButton(text="⏸ Tsaya", callback_data="stop_worker")],
-        [types.InlineKeyboardButton(text="🧹 Share DB", callback_data="clear_db"),
-         types.InlineKeyboardButton(text="❗ Kurakurai", callback_data="show_errors")],
-        [types.InlineKeyboardButton(text="🔄 Sake shiga", callback_data="relogin")]
+        [types.InlineKeyboardButton(text="▶️ Start", callback_data="start_worker"),
+         types.InlineKeyboardButton(text="⏸ Stop", callback_data="stop_worker")],
+        [types.InlineKeyboardButton(text="🧹 Clear DB", callback_data="clear_db"),
+         types.InlineKeyboardButton(text="❗ Errors", callback_data="show_errors")],
+        [types.InlineKeyboardButton(text="🔄 Relogin", callback_data="relogin")]
     ])
     await m.answer(f"⚙️ <b>OTP Receiver</b>\nStatus: <b>{st}</b>\nStored OTPs: <b>{db.count_otps()}</b>", reply_markup=kb)
 
 @dp.callback_query()
 async def cb(q: types.CallbackQuery):
     if q.from_user.id != config.ADMIN_ID:
-        await q.answer("⛔ Ba ka da izini", show_alert=True)
+        await q.answer("⛔ No permission", show_alert=True)
         return
     if q.data == "start_worker":
         global _worker_task
         if _worker_task is None or _worker_task.done():
             _worker_task = asyncio.create_task(worker())
-            await q.message.answer("✅ Worker ya fara aiki.")
+            await q.message.answer("✅ Worker started.")
         else:
-            await q.message.answer("ℹ️ Worker yana aiki tuni.")
+            await q.message.answer("ℹ️ Worker is already running.")
         await q.answer()
     elif q.data == "stop_worker":
         stop_worker_task()
-        await q.message.answer("🛑 Worker yana tsayawa...")
+        await q.message.answer("🛑 Worker stopping...")
         await q.answer()
     elif q.data == "clear_db":
         db.clear_otps()
-        await q.message.answer("🗑 OTP DB an share shi.")
+        await q.message.answer("🗑 OTP DB cleared.")
         await q.answer()
     elif q.data == "show_errors":
         rows = db.get_errors(10)
         if not rows:
-            await q.message.answer("✅ Babu kurakurai da aka rubuta.")
+            await q.message.answer("✅ No errors logged.")
         else:
             text = "\n\n".join([f"{r[1]} — {r[0]}" for r in rows])
-            await q.message.answer(f"<b>Kurakurai na ƙarshe</b>:\n\n{text}")
+            await q.message.answer(f"<b>Recent Errors</b>:\n\n{text}")
         await q.answer()
     elif q.data == "relogin":
         if login_and_fetch_token():
-            await q.message.answer("✅ Sake shiga na hannu ya yi nasara!")
+            await q.message.answer("✅ Manual relogin successful!")
         else:
-            await q.message.answer("❌ Sake shiga na hannu ya kasa! Duba logs.")
+            await q.message.answer("❌ Manual relogin failed! Check logs.")
         await q.answer()
 
 @dp.message(F.text == "/on")
 async def cmd_on(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
     global _worker_task
     if _worker_task is None or _worker_task.done():
         _worker_task = asyncio.create_task(worker())
-        await m.answer("✅ Worker ya fara aiki.")
+        await m.answer("✅ Worker started.")
     else:
-        await m.answer("ℹ️ Worker yana aiki tuni.")
+        await m.answer("ℹ️ Worker is already running.")
 
 @dp.message(F.text == "/off")
 async def cmd_off(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
     stop_worker_task()
-    await m.answer("🛑 Worker yana tsayawa...")
+    await m.answer("🛑 Worker stopping...")
 
 @dp.message(F.text == "/status")
 async def cmd_status(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
-    await m.answer(f"📡 Status: <b>{db.get_status()}</b>\n📥 OTPs da aka ajiye: <b>{db.count_otps()}</b>")
+    await m.answer(f"📡 Status: <b>{db.get_status()}</b>\n📥 Stored OTPs: <b>{db.count_otps()}</b>")
 
 @dp.message(F.text == "/check")
 async def cmd_check(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
-    await m.answer(f"OTPs da aka ajiye: <b>{db.count_otps()}</b>")
+    await m.answer(f"Stored OTPs: <b>{db.count_otps()}</b>")
 
 @dp.message(F.text == "/clear")
 async def cmd_clear(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
     db.clear_otps()
-    await m.answer("🗑 OTP DB an share shi.")
+    await m.answer("🗑 OTP DB cleared.")
 
 @dp.message(F.text == "/errors")
 async def cmd_errors(m: types.Message):
     if m.from_user.id != config.ADMIN_ID:
-        await m.answer("⛔ Ba ka da izini.")
+        await m.answer("⛔ You don't have permission.")
         return
     rows = db.get_errors(20)
     if not rows:
-        await m.answer("✅ Babu kurakurai da aka rubuta.")
+        await m.answer("✅ No errors logged.")
     else:
         text = "\n\n".join([f"{r[1]} — {r[0]}" for r in rows])
-        await m.answer(f"<b>Kurakurai na ƙarshe</b>:\n\n{text}")
+        await m.answer(f"<b>Recent Errors</b>:\n\n{text}")
 
 async def on_startup():
-    print("Ana ƙoƙarin shiga da karɓar sabon zaman/token a farkon aiki.")
+    print("Attempting to login and fetch new session/token at startup.")
     if login_and_fetch_token():
-        print("Shiga na farko ya yi nasara.")
+        print("Initial login successful.")
     else:
-        print("Shiga na farko ya kasa. Bot bazai iya aiki yadda ya kamata ba.")
-        db.save_error("Shiga na farko ya kasa. Bot bazai iya aiki yadda ya kamata ba.")
+        print("Initial login failed. Bot may not function properly.")
+        db.save_error("Initial login failed. Bot may not function properly.")
 
     if db.get_status() == "online":
         global _worker_task
@@ -482,5 +482,4 @@ if __name__ == "__main__":
         dp.startup.register(on_startup)
         dp.run_polling(bot)
     except KeyboardInterrupt:
-        print("Fita...")
-        
+        print("Exiting...")
