@@ -12,8 +12,8 @@ CHANNEL_LINK = "Your link here"
 # IVASMS Login Credentials
 # ==========================================================
 LOGIN_URL = "https://www.ivasms.com/login"
-LOGIN_EMAIL = "Your mail here"
-LOGIN_PASSWORD = "Your pass here"
+LOGIN_EMAIL = "bashirweb3jobs@gmail.com"
+LOGIN_PASSWORD = "Bashir@111#"
 
 # IVASMS endpoints
 BASE = "https://www.ivasms.com"
